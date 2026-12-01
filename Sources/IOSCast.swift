@@ -68,7 +68,9 @@ final class IOSCastModel: ObservableObject {
     func start(_ device: AVCaptureDevice) async {
         if let w = windows[device.uniqueID] { w.window.makeKeyAndOrderFront(nil); return }
         guard await requestAccess() else { return }
-        guard let w = MirrorWindow(device: device, onClose: { [weak self] in
+        guard let w = MirrorWindow(device: device, canControl: hasMirroringApp && !device.isContinuityCamera,
+                                   onControl: { [weak self] in self?.control(device) },
+                                   onClose: { [weak self] in
             self?.windows[device.uniqueID] = nil
             self?.mirroring.remove(device.uniqueID)
         }) else { return }
@@ -82,6 +84,13 @@ final class IOSCastModel: ObservableObject {
 
     func stop(_ device: AVCaptureDevice) {
         windows[device.uniqueID]?.window.close()
+    }
+
+    /// The USB stream is view-only (Apple allows no input over it), so control goes through iPhone Mirroring.
+    /// The cast is closed first: iPhone Mirroring shows the screen itself and wants the iPhone locked and idle.
+    func control(_ device: AVCaptureDevice) {
+        stop(device)
+        openMirroringApp()
     }
 
     func openMirroringApp() {
@@ -149,9 +158,14 @@ final class MirrorWindow: NSObject, NSWindowDelegate {
     private let onClose: () -> Void
     private var formatObserver: NSObjectProtocol?
 
-    init?(device: AVCaptureDevice, onClose: @escaping () -> Void) {
+    private let onControl: () -> Void
+    private let canControl: Bool
+
+    init?(device: AVCaptureDevice, canControl: Bool = false, onControl: @escaping () -> Void = {}, onClose: @escaping () -> Void) {
         self.device = device
         self.onClose = onClose
+        self.onControl = onControl
+        self.canControl = canControl
         guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return nil }
         session.addInput(input)
         let audio = AVCaptureAudioPreviewOutput()
@@ -222,19 +236,24 @@ final class MirrorWindow: NSObject, NSWindowDelegate {
             b.contentTintColor = .secondaryLabelColor
             return b
         }
-        let stack = NSStackView(views: [
-            button("rotate.left", "Putar kiri (⌘←)", #selector(rotateLeft)),
-            button("rotate.right", "Putar kanan (⌘→)", #selector(rotateRight)),
-        ])
+        var views = [
+            button("rotate.left", String(localized: "Putar kiri (⌘←)"), #selector(rotateLeft)),
+            button("rotate.right", String(localized: "Putar kanan (⌘→)"), #selector(rotateRight)),
+        ]
+        if canControl {
+            views.insert(button("hand.tap", String(localized: "Kontrol lewat iPhone Mirroring (kunci iPhone dulu)"), #selector(controlTapped)), at: 0)
+        }
+        let stack = NSStackView(views: views)
         stack.spacing = 2
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 8)
-        stack.frame = NSRect(x: 0, y: 0, width: 64, height: 28)
+        stack.frame = NSRect(x: 0, y: 0, width: CGFloat(views.count) * 30 + 4, height: 28)
         let accessory = NSTitlebarAccessoryViewController()
         accessory.view = stack
         accessory.layoutAttribute = .trailing
         window.addTitlebarAccessoryViewController(accessory)
     }
 
+    @objc private func controlTapped() { onControl() }
     @objc private func rotateLeft() { rotate(by: -90) }
     @objc private func rotateRight() { rotate(by: 90) }
 
@@ -320,6 +339,7 @@ struct IOSCastView: View {
                                 IOSRichCard(name: d.localizedName, running: model.mirroring.contains(d.uniqueID),
                                             onStart: { Task { await model.start(d) } }, onStop: { model.stop(d) },
                                             onRotate: { model.rotate(d, by: $0) },
+                                            onControl: model.hasMirroringApp ? { model.control(d) } : nil,
                                             onDetails: { detailUDID = $0 })
                                 .transition(.scale(scale: 0.96).combined(with: .opacity))
                             }
@@ -606,6 +626,7 @@ struct IOSRichCard: View {
     let onStart: () -> Void
     let onStop: () -> Void
     let onRotate: (Int) -> Void
+    var onControl: (() -> Void)? = nil
     let onDetails: (String) -> Void
     @State private var udid: String?
     @State private var resolved = false
@@ -622,6 +643,11 @@ struct IOSRichCard: View {
             } else {
                 Button(action: onStart) { Label("Mulai Cast", systemImage: "play.fill") }
                     .buttonStyle(GradientButtonStyle(colors: Theme.ios)).fixedSize()
+            }
+            if let onControl {
+                Button(action: onControl) { Label("Kontrol", systemImage: "hand.tap.fill") }
+                    .buttonStyle(SoftButtonStyle(tint: Theme.ios[1])).fixedSize()
+                    .help("Klik, ketik & swipe lewat iPhone Mirroring. Kunci iPhone dulu dan letakkan di dekat Mac.")
             }
         }
         .task(id: name) {
