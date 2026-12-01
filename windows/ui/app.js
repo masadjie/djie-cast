@@ -1219,6 +1219,7 @@ function applyStatic() {
   $("#logClear").onclick = () => { logText = ""; log(""); };
   $("#logCopy").onclick = () => navigator.clipboard.writeText(logText).then(() => toast(t("Log disalin")));
   $("#openSite").onclick = () => opener.openUrl("https://masadjie.github.io/djie-cast/");
+  document.querySelectorAll("[data-url]").forEach((b) => (b.onclick = () => opener.openUrl("https://github.com/masadjie/djie-cast/blob/main/" + b.dataset.url)));
 
   S.tools = await invoke("tools_info");
   S.paths = await invoke("paths");

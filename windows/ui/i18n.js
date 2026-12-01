@@ -94,7 +94,7 @@ const EN = {
   "Aplikasi tidak bisa dibuka di jendela terpisah. Fitur ini butuh Android 10 atau lebih baru; lihat Log untuk detail.": "The app could not open in its own window. This needs Android 10 or later; see Log for details.",
   "Mirror berhenti (kode {c}). Lihat Log untuk detail.": "Mirroring stopped (code {c}). See Log for details.",
   "Emulator": "Emulator", "Emulator Android": "Android Emulator", "Jalankan emulator Android yang sudah dibuat di Android Studio": "Run the Android emulators you created in Android Studio",
-  "Buka folder log": "Open log folder",
+  "Buka folder log": "Open log folder", "Lisensi MIT": "MIT License", "Komponen pihak ketiga": "Third-party components",
   "Emulator berhenti (kode {c}). Lihat Log untuk detail.": "The emulator stopped (code {c}). See Log for details.",
   "Menyalakan {n}… Booting pertama bisa 1–3 menit.": "Starting {n}… The first boot can take 1–3 minutes.",
   "Emulator ini sudah berjalan.": "This emulator is already running.", "Gagal menjalankan emulator: {e}": "Could not start the emulator: {e}",
