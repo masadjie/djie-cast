@@ -154,4 +154,4 @@ Bug, ide, dan pull request sangat diterima lewat [Issues](https://github.com/mas
 
 ## Lisensi
 
-[MIT](LICENSE) © 2026 Adjie Kurniawan.
+[MIT](LICENSE) © 2026 Adjie Kurniawan. Komponen pihak ketiga yang dibundel: lihat [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

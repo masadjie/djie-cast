@@ -154,4 +154,4 @@ Bugs, ideas and pull requests are welcome in [Issues](https://github.com/masadji
 
 ## License
 
-[MIT](LICENSE) © 2026 Adjie Kurniawan.
+[MIT](LICENSE) © 2026 Adjie Kurniawan. Bundled third-party components: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

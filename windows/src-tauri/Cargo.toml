@@ -3,6 +3,7 @@ name = "djie-cast"
 version = "1.0.0"
 description = "Djie Cast — Android mirroring untuk Windows"
 authors = ["Adjie Kurniawan"]
+license = "MIT"
 edition = "2021"
 
 [lib]
