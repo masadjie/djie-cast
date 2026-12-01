@@ -2,11 +2,12 @@
 
 Versi Windows Djie Cast (Tauri: Rust + HTML/JS). Fitur: mirror Android lewat USB & Wi-Fi
 (scrcpy), kamera HP, kontrol cepat, info HP, aplikasi di jendela sendiri, pasang/hapus APK,
-file manager, dan pembersih sampah. Mirroring iPhone & Simulator iPhone hanya ada di Mac.
+file manager, pembersih sampah, dan emulator Android (memakai SDK & AVD dari Android Studio). Log ditulis ke `%LOCALAPPDATA%\id.djie.cast\logs\djie-cast.log`. Mirroring iPhone & Simulator iPhone hanya ada di Mac.
 
 ## Struktur
 - `ui/` — antarmuka (HTML/CSS/JS tanpa bundler). `mock.js` memberi data demo bila dibuka di browser biasa.
-- `src-tauri/src/lib.rs` — backend: menjalankan adb/scrcpy yang dibundel, mengalirkan log, screenshot.
+- `src-tauri/src/lib.rs` — backend: menjalankan adb/scrcpy yang dibundel, mengalirkan & menyimpan log, screenshot.
+- `src-tauri/src/emulator.rs` — mencari Android SDK & AVD yang sudah terpasang, `-accel-check`, menjalankan emulator.
 - `scripts/fetch-scrcpy-win.sh` — unduh scrcpy resmi untuk Windows (cek SHA-256) ke `src-tauri/resources/scrcpy`.
 
 ## Build installer dari Mac (cross-compile)

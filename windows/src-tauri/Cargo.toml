@@ -1,6 +1,6 @@
 [package]
 name = "djie-cast"
-version = "1.0.0"
+version = "1.1.0"
 description = "Djie Cast — Android mirroring untuk Windows"
 authors = ["Adjie Kurniawan"]
 license = "MIT"

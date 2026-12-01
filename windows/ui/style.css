@@ -269,3 +269,6 @@ td .fi.dir svg { color: #e8a13a; }
 .menu button:hover { background: var(--panel-2); }
 .menu button svg { width: 16px; height: 16px; color: var(--muted); }
 .menu hr { margin: 4px 0; }
+
+.note svg { width: 16px; height: 16px; vertical-align: -3px; }
+.pill svg { width: 13px; height: 13px; }

@@ -127,6 +127,8 @@ const ICONS = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   dot: '<circle cx="12" cy="12" r="2"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
+  cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
+  alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n] || ""}</svg>`;
 
@@ -134,7 +136,7 @@ const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const DEFAULTS = {
   maxSize: 1600, bitrate: 8, maxFps: 60, audio: true, turnScreenOff: false, stayAwake: true, alwaysOnTop: false,
   fullscreen: false, showTouches: false, clipboardSync: true, borderless: false, noControl: false, record: false,
-  appSize: "phone", lang: "", lastIP: "",
+  appSize: "phone", lang: "", lastIP: "", emuNoAnim: true,
 };
 const S = {
   set: Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem("djie") || "{}"); } catch { return {}; } })()),
@@ -166,7 +168,13 @@ const OPTIONS = [
 
 // ---------- Log ----------
 let logText = "";
-function log(s) {
+let logQueue = "", logTimer = null;
+function log(s, fromBackend) {
+  // Baris dari backend sudah ditulis ke file oleh Rust; sisanya dikirim berkala.
+  if (s && !fromBackend) {
+    logQueue += s;
+    logTimer ??= setTimeout(() => { invoke("log_append", { text: logQueue }).catch(() => {}); logQueue = ""; logTimer = null; }, 500);
+  }
   logText += s;
   if (logText.length > 80000) logText = logText.slice(-60000);
   const el = $("#log");
@@ -407,10 +415,10 @@ function renderDevices() {
   } else {
     list.innerHTML = S.devices.map((d) => {
       const ok = d.state === "device", run = S.running.has(d.serial);
-      const kind = isWireless(d.serial) ? "Wi-Fi" : "USB";
+      const kind = d.serial.startsWith("emulator-") ? "Emulator" : isWireless(d.serial) ? "Wi-Fi" : "USB";
       const state = ok ? "" : d.state === "unauthorized" ? t("Menunggu izin di HP") : d.state === "offline" ? t("Offline") : d.state;
       return `<div class="dev ${d.serial === S.sel ? "on" : ""}" data-serial="${esc(d.serial)}">
-        <div class="phone">${icon(kind === "USB" ? "usb" : "wifi")}</div>
+        <div class="phone">${icon(kind === "USB" ? "usb" : kind === "Emulator" ? "cpu" : "wifi")}</div>
         <div class="meta"><b>${esc(devName(d))}</b><span class="selectable">${esc(d.serial)} · ${kind}</span></div>
         <div class="acts">
           ${state ? `<span class="pill warn">${esc(state)}</span>` : ""}
@@ -1019,6 +1027,153 @@ function bindCleaner() {
   });
 }
 
+// ---------- Emulator ----------
+// Memakai Android SDK & AVD yang sudah ada (Android Studio). Emulator yang booting muncul
+// sebagai "emulator-5554" di daftar Perangkat, jadi semua fitur lain langsung bisa dipakai.
+const emu = { state: null, serials: {}, booted: new Set(), accel: null, accelBusy: false, failed: {}, loading: false };
+
+async function loadEmu() {
+  if (emu.loading) return;
+  emu.loading = true;
+  if (!emu.state) renderEmu();
+  try { emu.state = await invoke("emu_state"); } catch (e) { emu.state = { sdk: null, avds: [], error: String(e) }; }
+  await mapEmulators();
+  emu.loading = false;
+  renderEmu();
+  if (emu.state.sdk && !emu.accel && !emu.accelBusy) accelCheck();
+}
+
+/** Nama AVD → serial adb, untuk emulator yang sedang jalan (termasuk yang dibuka dari Android Studio). */
+async function mapEmulators() {
+  const map = {}, booted = new Set();
+  for (const d of S.devices.filter((d) => d.serial.startsWith("emulator-"))) {
+    const name = (await adb(["-s", d.serial, "emu", "avd", "name"], true)).split(/\r?\n/)[0].trim();
+    if (!name || /error|unknown/i.test(name)) continue;
+    map[name] = d.serial;
+    if (d.state === "device" && (await sh(d.serial, "getprop sys.boot_completed")).trim() === "1") booted.add(name);
+  }
+  emu.serials = map;
+  emu.booted = booted;
+  updateEmuBadge();
+}
+
+const emuRunning = (name) => S.running.has("emu|" + name) || !!emu.serials[name];
+function updateEmuBadge() {
+  const n = (emu.state?.avds || []).filter((a) => emuRunning(a.name)).length;
+  $("#emuCount").hidden = !n;
+  $("#emuCount").textContent = n;
+}
+
+async function accelCheck() {
+  emu.accelBusy = true; renderEmu();
+  try { emu.accel = await invoke("emu_accel_check"); } catch (e) { emu.accel = { code: -1, out: String(e) }; }
+  log("→ emulator -accel-check\n" + emu.accel.out);
+  emu.accelBusy = false; renderEmu();
+}
+
+async function emuStart(name, cold) {
+  delete emu.failed[name];
+  try {
+    await invoke("emu_start", { name, coldBoot: !!cold, noBootAnim: !!S.set.emuNoAnim });
+    S.running.add("emu|" + name);
+    toast(t("Menyalakan {n}… Booting pertama bisa 1–3 menit.", { n: name.replace(/_/g, " ") }), 5000);
+  } catch (e) {
+    toast(String(e) === "already-running" ? t("Emulator ini sudah berjalan.") : t("Gagal menjalankan emulator: {e}", { e }));
+  }
+  renderEmu(); updateEmuBadge();
+}
+
+async function emuStop(name) {
+  const serial = emu.serials[name];
+  if (serial) await adb(["-s", serial, "emu", "kill"]);
+  else if (S.running.has("emu|" + name)) await stopKey("emu|" + name);
+  setTimeout(() => refreshDevices().then(mapEmulators).then(renderEmu), 2500);
+}
+
+function accelHTML() {
+  if (emu.accelBusy) return `<div class="note"><span class="spin" style="width:14px;height:14px"></span> ${esc(t("Memeriksa akselerasi hardware…"))}</div>`;
+  if (!emu.accel) return "";
+  const out = emu.accel.out.trim();
+  if (emu.accel.code === 0) return `<div class="note">${icon("check")} ${esc(t("Akselerasi hardware siap:"))} <span class="selectable">${esc(out.split(/\r?\n/).find((l) => /usable|installed|WHPX|AEHD|HVF|Hypervisor|KVM|HAXM/i.test(l)) || out)}</span></div>`;
+  return `<div class="note warn"><b>${esc(t("Akselerasi hardware belum aktif, emulator akan gagal atau sangat lambat."))}</b>
+    <ol class="steps" style="margin:8px 0 6px">
+      <li>${esc(t("Nyalakan virtualisasi CPU (Intel VT-x / AMD-V / SVM) di BIOS/UEFI."))}</li>
+      <li>${esc(t("Di Windows: Start → ketik \"Turn Windows features on or off\" → centang Windows Hypervisor Platform (dan Virtual Machine Platform) → OK → restart."))}</li>
+      <li>${esc(t("Atau pasang Android Emulator hypervisor driver (AEHD) dari Android Studio → SDK Manager → SDK Tools."))}</li>
+    </ol><span class="small selectable">${esc(out.slice(-400))}</span></div>`;
+}
+
+function renderEmu() {
+  const body = $("#emuBody");
+  const st = emu.state;
+  if (!st) { body.innerHTML = `<div class="card empty"><span class="spin"></span><b>${esc(t("Mencari Android SDK…"))}</b></div>`; return; }
+  if (!st.sdk) {
+    body.innerHTML = `<div class="card empty">${icon("cpu")}<b>${esc(t("Android SDK tidak ditemukan"))}</b>
+      <ol class="steps">
+        <li>${esc(t("Pasang Android Studio dari developer.android.com/studio."))}</li>
+        <li>${esc(t("Buka Android Studio → Device Manager → buat perangkat virtual (pilih image x86_64)."))}</li>
+        <li>${esc(t("Kembali ke sini dan klik Muat ulang."))}</li>
+      </ol>
+      <p class="small">${esc(t("Djie Cast mencari SDK di ANDROID_HOME, ANDROID_SDK_ROOT, dan %LOCALAPPDATA%\\Android\\Sdk."))}</p>
+      <button class="btn" data-e="site">${icon("globe")}${esc(t("Unduh Android Studio"))}</button></div>`;
+    return;
+  }
+  const avds = st.avds;
+  const list = !avds.length
+    ? `<div class="empty">${icon("cpu")}<b>${esc(t("Belum ada emulator"))}</b>${esc(t("Buat dulu di Android Studio → Device Manager → Create Virtual Device, lalu klik Muat ulang."))}</div>`
+    : `<div class="devices">${avds.map((a) => {
+        const run = emuRunning(a.name), booted = emu.booted.has(a.name), serial = emu.serials[a.name];
+        const status = booted ? `<span class="pill live"><span class="dot on"></span>${esc(t("Siap"))} · ${esc(serial)}</span>`
+          : run ? `<span class="pill warn"><span class="spin" style="width:11px;height:11px"></span>${esc(t("Booting…"))}</span>`
+          : emu.failed[a.name] != null ? `<span class="pill warn">${icon("alert")}${esc(t("Gagal · lihat Log"))}</span>` : "";
+        const meta = [a.api ? `Android API ${a.api}` : "", `${a.ram_mb >= 1024 ? a.ram_mb / 1024 + " GB" : a.ram_mb + " MB"} RAM`, `${a.cores} core`, a.play_store ? "Google Play" : ""].filter(Boolean).join(" · ");
+        return `<div class="dev" data-avd="${esc(a.name)}" style="cursor:default">
+          <div class="phone">${icon("cpu")}</div>
+          <div class="meta"><b>${esc(a.display)}</b><span>${esc(meta)}</span>
+            ${a.image_ok ? "" : `<span style="color:var(--warn);display:block">${esc(t("System image tidak ditemukan di SDK. Unduh lagi lewat Android Studio → SDK Manager."))}</span>`}</div>
+          <div class="acts">${status}
+            ${booted ? `<button class="btn" data-e="use">${icon("phone")}${esc(t("Buka di Perangkat"))}</button>` : ""}
+            ${run ? `<button class="btn" data-e="stop">${icon("stop")}${esc(t("Matikan"))}</button>`
+                  : `<button class="btn primary" data-e="start" ${a.image_ok ? "" : "disabled"}>${icon("play")}${esc(t("Jalankan"))}</button>`}
+            <button class="btn icon" data-e="more">${icon("more")}</button>
+          </div></div>`;
+      }).join("")}</div>`;
+  body.innerHTML = `
+    <div class="card"><h2><span>${esc(t("Perangkat virtual"))}</span><span class="sub selectable">${esc(st.avd_home || "")}</span></h2>${list}</div>
+    <div class="grid2">
+      <div class="card"><h2>${esc(t("Opsi"))}</h2>
+        <label class="chk"><input type="checkbox" id="emuNoAnim" ${S.set.emuNoAnim ? "checked" : ""}>${esc(t("Lewati animasi booting"))}</label>
+        <p class="muted small">${esc(t("Emulator yang sudah booting muncul di halaman Perangkat, jadi Info HP, Aplikasi, File, dan Pasang APK langsung bisa dipakai."))}</p></div>
+      <div class="card"><h2>${esc(t("Android SDK"))}<span class="sub"><button class="btn" data-e="accel">${esc(t("Cek akselerasi"))}</button></span></h2>
+        <div class="spec"><span>${esc(t("Lokasi"))}</span><b class="selectable">${esc(st.sdk)}</b></div>
+        <div class="spec"><span>${esc(t("Versi emulator"))}</span><b>${esc(st.version || "?")}</b></div>
+        ${accelHTML()}</div>
+    </div>`;
+}
+
+function bindEmu() {
+  $("#emuReload").onclick = () => { emu.state = null; emu.accel = null; loadEmu(); };
+  $("#emuBody").addEventListener("change", (e) => { if (e.target.id === "emuNoAnim") { S.set.emuNoAnim = e.target.checked; save(); } });
+  $("#emuBody").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-e]");
+    if (!b) return;
+    const a = b.dataset.e, name = b.closest("[data-avd]")?.dataset.avd;
+    if (a === "site") opener.openUrl("https://developer.android.com/studio");
+    if (a === "accel") accelCheck();
+    if (a === "start") emuStart(name, false);
+    if (a === "stop") emuStop(name);
+    if (a === "use") { S.sel = emu.serials[name]; onSelChange(); go("devices"); }
+    if (a === "more") {
+      const run = emuRunning(name);
+      menu(b, [
+        ...(run ? [] : [{ icon: "refresh", label: t("Cold boot (tanpa snapshot)"), run: () => emuStart(name, true) }]),
+        { icon: "folder", label: t("Buka folder emulator"), run: () => { const av = emu.state.avds.find((x) => x.name === name); opener.openPath(av.path).catch((er) => toast(String(er))); } },
+        { icon: "terminal", label: t("Lihat Log"), run: () => go("log") },
+      ]);
+    }
+  });
+}
+
 // ---------- Navigasi ----------
 function go(page) {
   S.page = page;
@@ -1034,6 +1189,7 @@ function renderPage() {
     case "apps": renderApps(); loadApps(); break;
     case "files": if (!files.items.length && !files.loading) loadFiles(); else renderFiles(); break;
     case "cleaner": renderCleaner(); break;
+    case "emulator": loadEmu(); break;
     case "log": log(""); $("#log").scrollTop = 1e9; break;
   }
 }
@@ -1058,6 +1214,8 @@ function applyStatic() {
   applyStatic();
   $$("nav.side a").forEach((a) => (a.onclick = () => go(a.dataset.page)));
   bindDevices(); bindInfo(); bindApps(); bindFiles(); bindCleaner();
+  $("#logFolder").onclick = async () => { const d = await invoke("log_dir"); if (d) opener.openPath(d).catch((e) => toast(String(e))); };
+  bindEmu();
   $("#logClear").onclick = () => { logText = ""; log(""); };
   $("#logCopy").onclick = () => navigator.clipboard.writeText(logText).then(() => toast(t("Log disalin")));
   $("#openSite").onclick = () => opener.openUrl("https://masadjie.github.io/djie-cast/");
@@ -1070,12 +1228,18 @@ function applyStatic() {
   $("#aboutTools").textContent = `scrcpy ${S.tools.version} · adb: ${S.tools.adb || t("tidak ditemukan")}`;
   if (!S.tools.adb || !S.tools.scrcpy) log("❌ adb/scrcpy tidak ditemukan\n");
 
-  await listen("log", (e) => log(e.payload));
+  await listen("log", (e) => log(e.payload, true));
   await listen("scrcpy-exit", (e) => {
     const { key: k, code } = e.payload;
     S.running.delete(k);
     const asked = S.stopping.delete(k);
-    if (!asked && code !== 0) {
+    if (k.startsWith("emu|")) {
+      const name = k.slice(4);
+      emu.booted.delete(name);
+      if (!asked && code !== 0) { emu.failed[name] = code; toast(t("Emulator berhenti (kode {c}). Lihat Log untuk detail.", { c: code }), 6000); }
+      if (S.page === "emulator") renderEmu();
+      updateEmuBadge();
+    } else if (!asked && code !== 0) {
       toast(k.includes("|")
         ? t("Aplikasi tidak bisa dibuka di jendela terpisah. Fitur ini butuh Android 10 atau lebih baru; lihat Log untuk detail.")
         : t("Mirror berhenti (kode {c}). Lihat Log untuk detail.", { c: code }), 6000);
@@ -1087,6 +1251,7 @@ function applyStatic() {
   go("devices");
   await refreshDevices();
   setInterval(refreshDevices, 2500);
+  setInterval(() => { if (S.page === "emulator" && !document.hidden) mapEmulators().then(renderEmu); }, 3000);
   setInterval(() => { if (S.page === "devices" && !document.hidden) scanNearby(); }, 4000);
   scanNearby();
 })();

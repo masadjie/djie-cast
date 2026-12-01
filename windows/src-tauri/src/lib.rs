@@ -2,6 +2,8 @@
 //! Logika fitur (info perangkat, file, pembersih, dll.) ada di UI (ui/app.js);
 //! di sini hanya menjalankan program, mengalirkan log, dan menyimpan file.
 
+mod emulator;
+
 use base64::Engine;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -89,7 +91,7 @@ fn tools() -> &'static Tools {
     TOOLS.get().expect("tools belum disiapkan")
 }
 
-fn command(exe: &str) -> Command {
+pub(crate) fn command(exe: &str) -> Command {
     let t = tools();
     let mut c = Command::new(exe);
     if let Some(adb) = &t.adb {
@@ -113,12 +115,12 @@ fn command(exe: &str) -> Command {
 }
 
 #[derive(Serialize)]
-struct RunOut {
-    code: i32,
-    out: String,
+pub(crate) struct RunOut {
+    pub(crate) code: i32,
+    pub(crate) out: String,
 }
 
-fn run_blocking(exe: &str, args: &[String]) -> RunOut {
+pub(crate) fn run_blocking(exe: &str, args: &[String]) -> RunOut {
     match command(exe).args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
         Ok(mut child) => {
             // stderr dibaca di thread lain supaya pipa tidak macet.
@@ -165,7 +167,7 @@ async fn scrcpy_run(args: Vec<String>) -> Result<RunOut, String> {
 }
 
 #[derive(Default)]
-struct Sessions(Arc<Mutex<HashMap<String, Child>>>);
+pub(crate) struct Sessions(Arc<Mutex<HashMap<String, Child>>>);
 
 #[derive(Clone, Serialize)]
 struct ExitEvent {
@@ -177,17 +179,32 @@ struct ExitEvent {
 #[tauri::command]
 fn scrcpy_start(app: AppHandle, sessions: State<Sessions>, key: String, args: Vec<String>) -> Result<(), String> {
     let exe = tools().scrcpy.clone().ok_or("tool-missing")?;
+    spawn_session(&app, &sessions, key, "scrcpy", &exe, &args, &[])
+}
+
+/// Proses berjendela yang dipantau sampai selesai (scrcpy, emulator). Keluarannya masuk ke log.
+pub(crate) fn spawn_session(
+    app: &AppHandle,
+    sessions: &Sessions,
+    key: String,
+    label: &str,
+    exe: &str,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<(), String> {
+    let app = app.clone();
     let mut map = sessions.0.lock().unwrap();
     if map.contains_key(&key) {
         return Err("already-running".into());
     }
-    let _ = app.emit("log", format!("▶ scrcpy {}\n", args.join(" ")));
-    let mut child = command(&exe)
-        .args(&args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    logw(&app, &format!("▶ {label} {}\n", args.join(" ")));
+    let mut cmd = command(exe);
+    cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let label = label.to_string();
 
     for pipe in [child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>),
                  child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>)]
@@ -197,7 +214,7 @@ fn scrcpy_start(app: AppHandle, sessions: State<Sessions>, key: String, args: Ve
         let app = app.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-                let _ = app.emit("log", format!("{line}\n"));
+                logw(&app, &format!("{line}\n"));
             }
         });
     }
@@ -215,7 +232,7 @@ fn scrcpy_start(app: AppHandle, sessions: State<Sessions>, key: String, args: Ve
                 map.remove(&key);
                 drop(map);
                 let code = status.code().unwrap_or(-1);
-                let _ = app.emit("log", format!("■ scrcpy ({key}) selesai, kode {code}\n"));
+                logw(&app, &format!("■ {label} ({key}) selesai, kode {code}\n"));
                 let _ = app.emit("scrcpy-exit", ExitEvent { key, code });
                 return;
             }
@@ -239,6 +256,46 @@ fn scrcpy_stop(sessions: State<Sessions>, key: String) {
 #[tauri::command]
 fn scrcpy_running(sessions: State<Sessions>) -> Vec<String> {
     sessions.0.lock().unwrap().keys().cloned().collect()
+}
+
+// ---------- File log ----------
+// %LOCALAPPDATA%\Djie Cast\logs\djie-cast.log (dipotong ke ~1 MB terakhir saat melewati 4 MB),
+// supaya pengguna bisa mengirim log walau app sudah ditutup.
+
+static LOG_FILE: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+
+fn log_path() -> Option<PathBuf> {
+    LOG_FILE.get().and_then(|m| m.lock().unwrap().clone())
+}
+
+fn write_log_file(text: &str) {
+    use std::io::Write;
+    let Some(p) = log_path() else { return };
+    if std::fs::metadata(&p).map(|m| m.len() > 4 << 20).unwrap_or(false) {
+        if let Ok(data) = std::fs::read(&p) {
+            let _ = std::fs::write(&p, &data[data.len() - (1 << 20)..]);
+        }
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+        let _ = f.write_all(text.as_bytes());
+    }
+}
+
+/// Ke halaman Log dan ke file log.
+pub(crate) fn logw(app: &AppHandle, text: &str) {
+    write_log_file(text);
+    let _ = app.emit("log", text.to_string());
+}
+
+/// Baris log dari UI (perintah adb, dll.) — hanya ke file; UI sudah menampilkannya sendiri.
+#[tauri::command]
+fn log_append(text: String) {
+    write_log_file(&text);
+}
+
+#[tauri::command]
+fn log_dir() -> Option<String> {
+    log_path().and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned()))
 }
 
 fn stamp() -> String {
@@ -312,7 +369,17 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(Sessions::default())
         .setup(|app| {
+            let dir = app.path().app_local_data_dir().ok().map(|d| d.join("logs"));
+            let file = dir.and_then(|d| std::fs::create_dir_all(&d).ok().map(|_| d.join("djie-cast.log")));
+            let _ = LOG_FILE.set(Mutex::new(file));
+            write_log_file(&format!(
+                "\n===== Djie Cast {} · {} · {} =====\n",
+                app.package_info().version,
+                stamp(),
+                std::env::consts::OS
+            ));
             let t = find_tools(app.handle());
+            write_log_file(&format!("adb: {:?}\nscrcpy: {:?} ({})\n", t.adb, t.scrcpy, t.version));
             let _ = TOOLS.set(t.clone());
             // Nyalakan server adb lebih awal supaya daftar perangkat pertama cepat muncul.
             if let Some(adb) = t.adb {
@@ -323,11 +390,13 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Tutup semua jendela scrcpy saat app ditutup.
+            // Tutup semua jendela scrcpy saat app ditutup. Emulator dibiarkan jalan (punya jendela sendiri).
             if let tauri::WindowEvent::Destroyed = event {
                 let sessions = window.state::<Sessions>();
-                for (_, mut c) in sessions.0.lock().unwrap().drain() {
-                    let _ = c.kill();
+                for (k, mut c) in sessions.0.lock().unwrap().drain() {
+                    if !k.starts_with("emu|") {
+                        let _ = c.kill();
+                    }
                 }
             }
         })
@@ -341,7 +410,12 @@ pub fn run() {
             screenshot,
             paths,
             ensure_dir,
-            timestamp
+            timestamp,
+            log_append,
+            log_dir,
+            emulator::emu_state,
+            emulator::emu_accel_check,
+            emulator::emu_start
         ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan Djie Cast");

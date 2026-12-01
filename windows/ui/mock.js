@@ -43,6 +43,12 @@ if (!window.__TAURI__) {
           case "scrcpy_start": running.add(a.key); return null;
           case "scrcpy_stop": running.delete(a.key); setTimeout(() => handlers["scrcpy-exit"]?.({ payload: { key: a.key, code: 1 } }), 200); return null;
           case "screenshot": throw "screenshot-failed";
+          case "emu_state": return { sdk: "C:\\Users\\demo\\AppData\\Local\\Android\\Sdk", version: "36.1.9", avd_home: "C:\\Users\\demo\\.android\\avd",
+            avds: [{ name: "Pixel_8_API_35", display: "Pixel 8 API 35", api: "35", ram_mb: 4096, cores: 4, play_store: true, image_ok: true, path: "" },
+                   { name: "Medium_Phone", display: "Medium Phone", api: "36", ram_mb: 2048, cores: 4, play_store: false, image_ok: true, path: "" }] };
+          case "emu_accel_check": return out("accel:\n0\nWHPX(10.0.26100) is installed and usable.\naccel");
+          case "emu_start": running.add("emu|" + a.name); return null;
+          case "log_append": case "log_dir": return null;
         }
         return null;
       },

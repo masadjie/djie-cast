@@ -17,6 +17,7 @@
     <a data-page="apps"><span data-icon="grid"></span><span data-t>Aplikasi</span></a>
     <a data-page="files"><span data-icon="folder"></span><span data-t>File</span></a>
     <a data-page="cleaner"><span data-icon="sparkle"></span><span data-t>Pembersih</span></a>
+    <a data-page="emulator"><span data-icon="cpu"></span><span data-t>Emulator</span><span class="badge" id="emuCount" hidden></span></a>
     <div class="grow"></div>
     <a data-page="log"><span data-icon="terminal"></span><span data-t>Log</span></a>
     <a data-page="about"><span data-icon="heart"></span><span data-t>Tentang</span></a>
@@ -152,12 +153,22 @@
       <div id="cleanBody"></div>
     </section>
 
+    <!-- Emulator -->
+    <section class="page" id="page-emulator">
+      <header class="ph">
+        <div class="ic" data-icon="cpu"></div>
+        <div><h1 data-t>Emulator Android</h1><p data-t>Jalankan emulator Android yang sudah dibuat di Android Studio</p></div>
+        <div class="right"><button class="btn" id="emuReload"><span data-icon="refresh"></span><span data-t>Muat ulang</span></button></div>
+      </header>
+      <div id="emuBody"></div>
+    </section>
+
     <!-- Log -->
     <section class="page" id="page-log">
       <header class="ph">
         <div class="ic" data-icon="terminal"></div>
         <div><h1 data-t>Log</h1><p data-t>Keluaran adb & scrcpy, berguna saat ada masalah</p></div>
-        <div class="right"><button class="btn" id="logCopy" data-t>Salin</button><button class="btn" id="logClear" data-t>Bersihkan</button></div>
+        <div class="right"><button class="btn" id="logFolder"><span data-icon="folder"></span><span data-t>Buka folder log</span></button><button class="btn" id="logCopy" data-t>Salin</button><button class="btn" id="logClear" data-t>Bersihkan</button></div>
       </header>
       <div class="log selectable" id="log"></div>
     </section>
