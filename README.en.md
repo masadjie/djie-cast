@@ -5,7 +5,7 @@
 <h1 align="center">Djie Cast</h1>
 
 <p align="center">
-  <b>Android &amp; iPhone Mirroring for Mac</b><br>
+  <b>Android &amp; iPhone Mirroring for Mac, and Android for Windows</b><br>
   Your phone's screen, right on your Mac.<br>
   Mirror and control Android, show your iPhone, manage files, run emulators, and control another Mac.<br>
   Free, open source, no terminal.
@@ -16,6 +16,8 @@
 <p align="center">
   <a href="https://github.com/masadjie/djie-cast/releases/latest"><b>Download for Mac</b></a>
   &nbsp;·&nbsp;
+  <a href="https://github.com/masadjie/djie-cast/releases/tag/win-v1.1.0"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp;
   <a href="https://masadjie.github.io/djie-cast/?lang=en">Website</a>
   &nbsp;·&nbsp;
   <a href="https://masadjie.github.io/djie-cast/#video">30-second video</a>
@@ -23,6 +25,7 @@
 
 <p align="center">
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-111?style=flat-square">
+  <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-111?style=flat-square">
   <img alt="Apple Silicon & Intel" src="https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-universal-111?style=flat-square">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-4f45e6?style=flat-square">
 </p>
@@ -100,7 +103,18 @@ Virtual iPhones and iPads from Xcode, created and run from Djie Cast. On Apple S
 
 Control another Mac with a 6-digit code. The connection is TLS-encrypted and the video is hardware H.264. Macs on the same network are found automatically. Over the internet, Tailscale is built in: sign in once and the session is remembered. A Mac being controlled always shows a red panel with a Disconnect button.
 
-## Install
+## Windows
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/windows-dark.jpg">
+  <img src="docs/assets/windows-light.jpg" alt="Djie Cast for Windows: Android phone list, quick controls and mirror options">
+</picture>
+
+Djie Cast is also available for **Windows 10/11 (64-bit)**: mirror and control Android phones over USB or Wi-Fi, phone camera, phone info, phone apps in their own window, install/uninstall APKs, file manager, junk cleaner, and the **Android emulator**. The emulator uses the Android SDK and virtual devices you created in Android Studio; Djie Cast checks hardware acceleration (Windows Hypervisor Platform) and shows how to turn it on when it isn't ready. Logs are kept in `%LOCALAPPDATA%\id.djie.cast\logs` so they can be sent along with a bug report.
+
+Download `DjieCast-Windows-<version>-setup.exe` from [Releases](https://github.com/masadjie/djie-cast/releases/tag/win-v1.1.0) and run it (no admin rights needed). If SmartScreen warns you, click **More info → Run anyway**. iPhone mirroring, the iPhone Simulator and Remote Desktop are Mac only. Source code lives in [`windows/`](windows/).
+
+## Install (Mac)
 
 1. Download the DMG from [Releases](https://github.com/masadjie/djie-cast/releases/latest).
 2. Drag **Djie Cast** to **Applications**.

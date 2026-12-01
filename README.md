@@ -5,7 +5,7 @@
 <h1 align="center">Djie Cast</h1>
 
 <p align="center">
-  <b>Android &amp; iPhone Mirroring untuk Mac</b><br>
+  <b>Android &amp; iPhone Mirroring untuk Mac, dan Android untuk Windows</b><br>
   Layar HP-mu, langsung di Mac.<br>
   Mirror dan kendalikan Android, tampilkan iPhone, kelola file, jalankan emulator, dan remote Mac lain.<br>
   Gratis, open source, tanpa terminal.
@@ -16,6 +16,8 @@
 <p align="center">
   <a href="https://github.com/masadjie/djie-cast/releases/latest"><b>Download untuk Mac</b></a>
   &nbsp;·&nbsp;
+  <a href="https://github.com/masadjie/djie-cast/releases/tag/win-v1.1.0"><b>Download untuk Windows</b></a>
+  &nbsp;·&nbsp;
   <a href="https://masadjie.github.io/djie-cast/">Website</a>
   &nbsp;·&nbsp;
   <a href="https://masadjie.github.io/djie-cast/#video">Video 30 detik</a>
@@ -23,6 +25,7 @@
 
 <p align="center">
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-111?style=flat-square">
+  <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-111?style=flat-square">
   <img alt="Apple Silicon & Intel" src="https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-universal-111?style=flat-square">
   <img alt="Lisensi MIT" src="https://img.shields.io/badge/lisensi-MIT-4f45e6?style=flat-square">
 </p>
@@ -100,7 +103,18 @@ iPhone dan iPad virtual dari Xcode, dibuat dan dijalankan langsung dari Djie Cas
 
 Kendalikan Mac lain dengan kode 6 angka. Koneksinya terenkripsi TLS, videonya H.264 dari hardware Mac. Mac di jaringan yang sama langsung terdeteksi. Untuk lewat internet, Tailscale sudah tertanam: masuk sekali, sesi tersimpan. Mac yang sedang dikontrol selalu menampilkan panel merah dengan tombol Putuskan.
 
-## Install
+## Windows
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/windows-dark.jpg">
+  <img src="docs/assets/windows-light.jpg" alt="Djie Cast untuk Windows: daftar HP Android, kontrol cepat, dan opsi mirror">
+</picture>
+
+Djie Cast juga ada untuk **Windows 10/11 (64-bit)**: mirror dan kontrol HP Android lewat USB atau Wi-Fi, kamera HP, info HP, aplikasi HP di jendela sendiri, pasang/hapus APK, file manager, pembersih sampah, dan **emulator Android**. Emulator memakai Android SDK dan perangkat virtual yang sudah dibuat di Android Studio; Djie Cast mengecek akselerasi hardware (Windows Hypervisor Platform) dan menunjukkan cara mengaktifkannya bila belum siap. Log tersimpan di `%LOCALAPPDATA%\id.djie.cast\logs` untuk dikirim saat melapor masalah.
+
+Unduh `DjieCast-Windows-<versi>-setup.exe` dari [Releases](https://github.com/masadjie/djie-cast/releases/tag/win-v1.1.0), jalankan (tanpa hak admin). Kalau SmartScreen memperingatkan, klik **More info → Run anyway**. Mirroring iPhone, Simulator iPhone, dan Remote Desktop hanya ada di Mac. Kode sumbernya di [`windows/`](windows/).
+
+## Install (Mac)
 
 1. Unduh DMG dari [Releases](https://github.com/masadjie/djie-cast/releases/latest).
 2. Seret **Djie Cast** ke **Applications**.
