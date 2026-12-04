@@ -176,7 +176,10 @@ final class EmulatorModel: NSObject, ObservableObject, URLSessionDownloadDelegat
     @Published var serials: [String: String] = [:]
     @Published var download: (title: String, received: Int64, total: Int64, phase: String)?
     @Published var errorText: String?
+    /// Set when an emulator can't start because the disk is too full for its storage: offers a size that fits.
+    @Published var storageFix: (avd: String, gb: Int)?
     @Published var log = ""
+    private var fatalLine: [String: String] = [:]
 
     private var acceptedRaw: String {
         get { UserDefaults.standard.string(forKey: "acceptedSDKLicenses") ?? "" }
@@ -460,8 +463,64 @@ final class EmulatorModel: NSObject, ObservableObject, URLSessionDownloadDelegat
         return a
     }
 
+    // MARK: Disk space
+    //
+    // On the first boot the emulator creates the userdata partition and refuses to start (FATAL "Not enough
+    // space to create userdata partition") unless 1.2× its size is free on the disk. Check that up front.
+
+    static func freeMB(at url: URL) -> Double {
+        let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        let bytes = v?.volumeAvailableCapacityForImportantUsage.map(Double.init) ?? v?.volumeAvailableCapacity.map(Double.init) ?? 0
+        return bytes / 1_048_576
+    }
+
+    /// Biggest storage size (GB) from the usual choices whose userdata partition fits in `freeMB`, keeping 1 GB spare.
+    static func storageThatFits(freeMB: Double, choices: [Int] = [64, 32, 16, 8, 6, 4, 2]) -> Int? {
+        choices.first { Double($0) * 1024 * 1.2 + 1024 <= freeMB }
+    }
+
+    func avdDir(_ name: String) -> URL {
+        let ini = AndroidSDK.properties(AndroidSDK.avdHome.appendingPathComponent("\(name).ini"))
+        return ini["path"].map { URL(fileURLWithPath: $0) } ?? AndroidSDK.avdHome.appendingPathComponent("\(name).avd")
+    }
+
+    /// Storage size from config.ini in MB (e.g. "16G", "800M"); nil if not set.
+    func dataPartitionMB(_ name: String) -> Double? {
+        guard let raw = AndroidSDK.properties(avdDir(name).appendingPathComponent("config.ini"))["disk.dataPartition.size"]?
+            .trimmingCharacters(in: .whitespaces).uppercased(), let num = Double(raw.filter { $0.isNumber || $0 == "." }) else { return nil }
+        if raw.hasSuffix("G") { return num * 1024 }
+        if raw.hasSuffix("M") { return num }
+        if raw.hasSuffix("K") { return num / 1024 }
+        return num / 1_048_576
+    }
+
+    func setStorage(_ name: String, gb: Int) {
+        let url = avdDir(name).appendingPathComponent("config.ini")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        var lines = text.components(separatedBy: "\n").filter { !$0.hasPrefix("disk.dataPartition.size=") }
+        lines.insert("disk.dataPartition.size=\(gb)G", at: min(4, lines.count))
+        try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        refresh()
+    }
+
+    /// False (with a message and, when possible, a smaller size to offer) if the first boot can't fit on the disk.
+    private func hasRoomToBoot(_ avd: AVD) -> Bool {
+        let dir = avdDir(avd.name)
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: dir.appendingPathComponent("userdata-qemu.img").path),
+              let size = dataPartitionMB(avd.name) else { return true }
+        let need = size * 1.2, free = Self.freeMB(at: dir)
+        guard free < need else { return true }
+        let gb = { (mb: Double) in String(format: "%.1f", mb / 1024) }
+        errorText = String(localized: "“\(avd.displayName)” tidak bisa dijalankan: disk Mac hampir penuh. Penyimpanan emulator \(gb(size)) GB butuh ruang kosong \(gb(need)) GB, yang tersedia \(gb(free)) GB.")
+        storageFix = Self.storageThatFits(freeMB: free).map { (avd.name, $0) }
+        return false
+    }
+
     func start(_ avd: AVD, coldBoot: Bool = false) {
         guard processes[avd.name] == nil else { return }
+        errorText = nil; storageFix = nil; fatalLine[avd.name] = nil
+        guard hasRoomToBoot(avd) else { return }
         let p = Process()
         p.executableURL = AndroidSDK.emulatorBinary
         p.arguments = command(for: avd, coldBoot: coldBoot)
@@ -476,10 +535,28 @@ final class EmulatorModel: NSObject, ObservableObject, URLSessionDownloadDelegat
             let data = h.availableData
             guard !data.isEmpty else { h.readabilityHandler = nil; return }
             let s = String(decoding: data, as: UTF8.self)
-            Task { @MainActor in self?.appendLog(s) }
+            Task { @MainActor in
+                self?.appendLog(s)
+                if let line = s.split(whereSeparator: \.isNewline).first(where: { $0.contains("FATAL") }) {
+                    self?.fatalLine[avd.name] = line.replacingOccurrences(of: #"^FATAL\s*\|\s*"#, with: "", options: .regularExpression)
+                }
+            }
         }
-        p.terminationHandler = { [weak self] _ in
-            Task { @MainActor in self?.processes[avd.name] = nil; self?.detectRunning() }
+        p.terminationHandler = { [weak self] proc in
+            let status = proc.terminationStatus
+            Task { @MainActor in
+                guard let self else { return }
+                self.processes[avd.name] = nil
+                self.running.remove(avd.name)
+                // Exited with an error before finishing: say why instead of silently doing nothing.
+                if status != 0, let why = self.fatalLine.removeValue(forKey: avd.name) {
+                    self.errorText = String(localized: "“\(avd.displayName)” gagal berjalan: \(why)")
+                    if why.contains("Not enough space") {
+                        self.storageFix = Self.storageThatFits(freeMB: Self.freeMB(at: self.avdDir(avd.name))).map { (avd.name, $0) }
+                    }
+                }
+                self.detectRunning()
+            }
         }
         do {
             appendLog("▶ emulator " + (p.arguments ?? []).joined(separator: " ") + "\n")

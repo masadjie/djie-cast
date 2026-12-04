@@ -33,6 +33,20 @@ struct EmulatorView: View {
     @State private var detailSerial: String?
     @State private var createError: String?
 
+    /// Free space where emulators live; the first boot needs 1.2× the chosen storage.
+    private var freeMB: Double { EmulatorModel.freeMB(at: AndroidSDK.avdHome.deletingLastPathComponent()) }
+
+    @ViewBuilder private var storageHint: some View {
+        let free = freeMB, need = Double(storageGB) * 1024 * 1.2
+        let freeText = String(format: "%.1f", free / 1024)
+        if free > 0 && need > free {
+            Label("Disk tersisa \(freeText) GB — penyimpanan \(storageGB) GB butuh \(String(format: "%.1f", need / 1024)) GB kosong saat pertama jalan. Pilih ukuran lebih kecil.", systemImage: "exclamationmark.triangle.fill")
+                .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+        } else if free > 0 {
+            Text("Disk tersisa \(freeText) GB").font(.caption).foregroundStyle(.tertiary)
+        }
+    }
+
     private var installedOptions: [SystemImageOption] {
         model.installedImages.sorted().reversed().compactMap { path in
             model.images.first { $0.path == path } ?? SystemImageOption.local(path)
@@ -55,7 +69,21 @@ struct EmulatorView: View {
 
                 if let d = model.download { downloadBar(d).transition(.move(edge: .top).combined(with: .opacity)) }
                 if let e = model.errorText {
-                    Label(L(e), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Label(L(e), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        if let fix = model.storageFix, let avd = model.avds.first(where: { $0.name == fix.avd }) {
+                            Button {
+                                model.setStorage(fix.avd, gb: fix.gb)
+                                model.start(avd)
+                            } label: { Label("Kecilkan ke \(fix.gb) GB & jalankan", systemImage: "arrow.down.right.and.arrow.up.left") }
+                            .buttonStyle(GradientButtonStyle(colors: Theme.emulator)).fixedSize()
+                            .help("Ubah penyimpanan emulator ini agar muat di sisa disk. Bisa juga kosongkan disk Mac lalu jalankan lagi.")
+                        }
+                        Button { model.errorText = nil; model.storageFix = nil } label: { Image(systemName: "xmark") }
+                            .buttonStyle(.borderless).help("Tutup")
+                    }
                 }
 
                 myEmulators.appearIn(0.05)
@@ -68,6 +96,8 @@ struct EmulatorView: View {
         }
         .task {
             model.refresh()
+            // Default storage: 16 GB, or the biggest size that still fits on a nearly full disk.
+            if let fit = EmulatorModel.storageThatFits(freeMB: freeMB), fit < storageGB { storageGB = max(2, fit) }
             if model.images.isEmpty { await model.loadCatalog() }
         }
         .sheet(item: Binding(get: { licenseFor.map { LicenseItem(id: $0.id) } }, set: { if $0 == nil { licenseFor = nil } })) { item in
@@ -234,9 +264,13 @@ struct EmulatorView: View {
                                 HStack(spacing: 10) {
                                     Picker("RAM", selection: $ramGB) { ForEach([2, 3, 4, 6, 8], id: \.self) { Text("\($0) GB RAM").tag($0) } }.fixedSize()
                                     Picker("CPU", selection: $cores) { ForEach([2, 4, 6, 8], id: \.self) { Text("\($0) core").tag($0) } }.fixedSize()
-                                    Picker("Penyimpanan", selection: $storageGB) { ForEach([8, 16, 32, 64], id: \.self) { Text("\($0) GB").tag($0) } }.fixedSize()
+                                    Picker("Penyimpanan", selection: $storageGB) { ForEach([2, 4, 8, 16, 32, 64], id: \.self) { Text("\($0) GB").tag($0) } }.fixedSize()
                                 }
                                 .labelsHidden()
+                            }
+                            GridRow {
+                                Text("")
+                                storageHint
                             }
                         }
                         HStack(spacing: 12) {

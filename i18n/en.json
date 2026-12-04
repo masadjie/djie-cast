@@ -767,5 +767,11 @@
   "Daftar versi iOS dari Apple kosong.": "Apple's list of iOS versions is empty.",
   "Tidak bisa memuat daftar versi iOS dari Apple. Periksa koneksi internet.": "Couldn't load Apple's list of iOS versions. Check your internet connection.",
   "Kontrol lewat iPhone Mirroring (kunci iPhone dulu)": "Control via iPhone Mirroring (lock your iPhone first)",
-  "Klik, ketik & swipe lewat iPhone Mirroring. Kunci iPhone dulu dan letakkan di dekat Mac.": "Click, type & swipe via iPhone Mirroring. Lock your iPhone first and keep it near the Mac."
+  "Klik, ketik & swipe lewat iPhone Mirroring. Kunci iPhone dulu dan letakkan di dekat Mac.": "Click, type & swipe via iPhone Mirroring. Lock your iPhone first and keep it near the Mac.",
+  "“%@” tidak bisa dijalankan: disk Mac hampir penuh. Penyimpanan emulator %@ GB butuh ruang kosong %@ GB, yang tersedia %@ GB.": "“%@” can't start: the Mac's disk is almost full. %@ GB of emulator storage needs %@ GB free, only %@ GB is available.",
+  "“%@” gagal berjalan: %@": "“%@” failed to start: %@",
+  "Kecilkan ke %lld GB & jalankan": "Shrink to %lld GB & run",
+  "Ubah penyimpanan emulator ini agar muat di sisa disk. Bisa juga kosongkan disk Mac lalu jalankan lagi.": "Change this emulator's storage so it fits the remaining disk space. Or free up disk space on the Mac and run it again.",
+  "Disk tersisa %@ GB — penyimpanan %lld GB butuh %@ GB kosong saat pertama jalan. Pilih ukuran lebih kecil.": "%@ GB left on disk — %lld GB of storage needs %@ GB free on first boot. Pick a smaller size.",
+  "Disk tersisa %@ GB": "%@ GB left on disk"
 }
