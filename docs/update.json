@@ -1,8 +1,8 @@
 {
-  "latest": "1.2",
+  "latest": "1.3",
   "minimum": "1.0",
   "url": "https://github.com/masadjie/djie-cast/releases/latest",
-  "dmg": "https://github.com/masadjie/djie-cast/releases/download/v1.2/DjieCast-1.2.dmg",
-  "sha256": "b7ace809c1aae876217faa74f6310d0437a578849a3065238dd34c8d39d276db",
-  "notes": "Simulator iPhone, aplikasi Android sebagai jendela Mac, pairing Wi-Fi dengan QR, kirim file drag & drop, update otomatis."
+  "dmg": "https://github.com/masadjie/djie-cast/releases/download/v1.3/DjieCast-1.3.dmg",
+  "sha256": "c334f95447579a0fbc82dcb84432a768f760956f714195f1f8f6f979a0ff9737",
+  "notes": "Remote HP Android lewat internet, pembersih sampah Android & iPhone, kontrol iPhone lewat iPhone Mirroring, emulator lebih ramah disk penuh, hapus bahan emulator & versi iOS."
 }
