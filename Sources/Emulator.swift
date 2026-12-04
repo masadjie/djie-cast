@@ -445,6 +445,43 @@ final class EmulatorModel: NSObject, ObservableObject, URLSessionDownloadDelegat
         refresh()
     }
 
+    // MARK: Delete a system image
+
+    /// Emulators whose system image is this one (they won't start until it is downloaded again).
+    func avdsUsing(_ img: SystemImageOption) -> [AVD] {
+        avds.filter { $0.sysdir.trimmingCharacters(in: CharacterSet(charactersIn: "/")) == img.relDir }
+    }
+
+    /// Bytes on disk of an installed system image (walks the folder off the main thread).
+    nonisolated static func diskSize(of url: URL) async -> Int64 {
+        await Task.detached(priority: .userInitiated) {
+            var total: Int64 = 0
+            let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey])
+            while let f = e?.nextObject() as? URL {
+                let v = try? f.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey])
+                if v?.isRegularFile == true { total += Int64(v?.totalFileAllocatedSize ?? 0) }
+            }
+            return total
+        }.value
+    }
+
+    func deleteImage(_ img: SystemImageOption) {
+        let fm = FileManager.default
+        var dir = AndroidSDK.root.appendingPathComponent(img.relDir)
+        do { try fm.removeItem(at: dir) } catch {
+            errorText = String(localized: "Gagal menghapus \(L(img.title)): \(error.localizedDescription)")
+            return
+        }
+        // Tidy the now-empty parent folders (tag, api), never above system-images.
+        for _ in 0..<2 {
+            dir.deleteLastPathComponent()
+            guard dir.lastPathComponent != "system-images",
+                  ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? ["x"]).filter({ $0 != ".DS_Store" }).isEmpty else { break }
+            try? fm.removeItem(at: dir)
+        }
+        refresh()
+    }
+
     func delete(_ avd: AVD) {
         stop(avd)
         try? FileManager.default.removeItem(at: AndroidSDK.avdHome.appendingPathComponent("\(avd.name).avd"))

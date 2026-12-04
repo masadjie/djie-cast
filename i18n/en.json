@@ -773,5 +773,11 @@
   "Kecilkan ke %lld GB & jalankan": "Shrink to %lld GB & run",
   "Ubah penyimpanan emulator ini agar muat di sisa disk. Bisa juga kosongkan disk Mac lalu jalankan lagi.": "Change this emulator's storage so it fits the remaining disk space. Or free up disk space on the Mac and run it again.",
   "Disk tersisa %@ GB — penyimpanan %lld GB butuh %@ GB kosong saat pertama jalan. Pilih ukuran lebih kecil.": "%@ GB left on disk — %lld GB of storage needs %@ GB free on first boot. Pick a smaller size.",
-  "Disk tersisa %@ GB": "%@ GB left on disk"
+  "Disk tersisa %@ GB": "%@ GB left on disk",
+  "Gagal menghapus %@: %@": "Couldn't delete %@: %@",
+  "Hapus %@?": "Delete %@?",
+  "Ruang %@ akan kosong. Bisa diunduh lagi kapan saja.": "%@ will be freed. You can download it again any time.",
+  "Emulator yang memakainya (%@) tidak bisa dijalankan sampai bahan ini diunduh lagi. Ruang %@ akan kosong.": "Emulators using it (%@) won't start until it's downloaded again. %@ will be freed.",
+  "Sedang dipakai emulator yang berjalan — matikan dulu": "In use by a running emulator — stop it first",
+  "Hapus bahan ini untuk mengosongkan disk": "Delete this component to free up disk space"
 }

@@ -30,6 +30,7 @@ struct EmulatorView: View {
     @State private var showAllImages = false
     @State private var licenseFor: (id: String, action: () -> Void)?
     @State private var confirmDelete: AVD?
+    @State private var confirmImage: (img: SystemImageOption, size: Int64)?
     @State private var detailSerial: String?
     @State private var createError: String?
 
@@ -123,6 +124,20 @@ struct EmulatorView: View {
             Button("Hapus", role: .destructive) { if let a = confirmDelete { withAnimation { model.delete(a) } }; confirmDelete = nil }
             Button("Batal", role: .cancel) { confirmDelete = nil }
         } message: { Text("Data dan aplikasi di dalam emulator ini ikut terhapus. Bahan (system image) tetap tersimpan.") }
+        .alert("Hapus \(confirmImage.map { L($0.img.title) } ?? "")?", isPresented: Binding(get: { confirmImage != nil }, set: { if !$0 { confirmImage = nil } })) {
+            Button("Hapus", role: .destructive) { if let c = confirmImage { withAnimation { model.deleteImage(c.img) } }; confirmImage = nil }
+            Button("Batal", role: .cancel) { confirmImage = nil }
+        } message: {
+            if let c = confirmImage {
+                let users = model.avdsUsing(c.img).map(\.displayName)
+                let size = ByteCountFormatter.string(fromByteCount: c.size, countStyle: .file)
+                if users.isEmpty {
+                    Text("Ruang \(size) akan kosong. Bisa diunduh lagi kapan saja.")
+                } else {
+                    Text("Emulator yang memakainya (\(users.joined(separator: ", "))) tidak bisa dijalankan sampai bahan ini diunduh lagi. Ruang \(size) akan kosong.")
+                }
+            }
+        }
     }
 
     private func requireLicense(_ id: String, then action: @escaping () -> Void) {
@@ -367,8 +382,19 @@ struct EmulatorView: View {
                 Text("\(img.subtitle) · \(img.abi)").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if installed { installedMark }
-            else {
+            if installed {
+                installedMark
+                let inUse = model.avdsUsing(img).contains { model.running.contains($0.name) }
+                Button {
+                    Task {
+                        let size = await EmulatorModel.diskSize(of: AndroidSDK.root.appendingPathComponent(img.relDir))
+                        confirmImage = (img, size)
+                    }
+                } label: { Image(systemName: "trash") }
+                .buttonStyle(SoftButtonStyle(tint: .red)).fixedSize()
+                .disabled(inUse || model.download != nil)
+                .help(inUse ? "Sedang dipakai emulator yang berjalan — matikan dulu" : "Hapus bahan ini untuk mengosongkan disk")
+            } else {
                 sizeLabel(img.archive.size)
                 Button("Unduh") { requireLicense(img.license) { model.installImage(img) } }
                     .buttonStyle(SoftButtonStyle(tint: Theme.emulator[1])).fixedSize()
